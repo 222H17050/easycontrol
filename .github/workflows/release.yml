@@ -28,6 +28,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Permisos para el usuario de buildozer en el contenedor
+        run: sudo chown -R 1000:1000 src/phone
       - name: Build debug APK with buildozer in Docker
         run: bash src/phone/build-apk.sh
       - uses: actions/upload-artifact@v4

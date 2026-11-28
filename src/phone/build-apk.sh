@@ -8,5 +8,4 @@ cp ../common/protocol.py ./protocol.py
 trap 'rm -f protocol.py' EXIT
 
 docker run --rm -v "$PWD":/home/user/hostcwd \
-  -u "$(id -u):$(id -g)" -e HOME=/home/user/hostcwd \
   kivy/buildozer android debug
