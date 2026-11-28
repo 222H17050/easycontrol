@@ -7,5 +7,6 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 cp ../common/protocol.py ./protocol.py
 trap 'rm -f protocol.py' EXIT
 
-docker run --rm -v "$PWD":/home/user/hostcwd \
+docker run --rm --workdir /home/user/hostcwd \
+  -v "$PWD":/home/user/hostcwd \
   kivy/buildozer android debug
