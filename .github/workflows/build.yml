@@ -55,9 +55,9 @@ jobs:
       - name: Preparar caché de buildozer
         uses: actions/cache@v4
         with:
-          path: src/phone/.buildozer/android/platform
-          key: buildozer-platform-${{ runner.os }}-${{ hashFiles('src/phone/buildozer.spec') }}
-          restore-keys: buildozer-platform-${{ runner.os }}-
+          path: src/phone/.buildozer-global
+          key: buildozer-global-${{ runner.os }}-${{ hashFiles('src/phone/buildozer.spec') }}
+          restore-keys: buildozer-global-${{ runner.os }}-
 
       - name: Permisos para el usuario de buildozer en el contenedor
         run: sudo chmod -R a+rwX src/phone
