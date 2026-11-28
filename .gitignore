@@ -2,7 +2,7 @@ __pycache__/
 *.pyc
 build/
 dist/
-*.spec
+easycontrol.spec
 .venv/
 src/phone/.buildozer/
 src/phone/bin/
