@@ -60,7 +60,7 @@ jobs:
           restore-keys: buildozer-platform-${{ runner.os }}-
 
       - name: Permisos para el usuario de buildozer en el contenedor
-        run: sudo chown -R 1000:1000 src/phone
+        run: sudo chmod -R a+rwX src/phone
 
       - name: Compilar APK debug con buildozer
         run: bash src/phone/build-apk.sh
