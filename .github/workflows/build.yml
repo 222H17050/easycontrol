@@ -1,0 +1,70 @@
+name: Build para pruebas (APK + DEB)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deb:
+    name: PC Linux (.deb)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Dependencias de compilación
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install PySide6-Essentials python-xlib cryptography pyinstaller
+
+      - name: Compilar .deb
+        env:
+          VERSION: 0.1.0+${{ github.run_number }}
+        run: bash src/pc/packaging/build-deb.sh
+
+      - name: Comprobación rápida del paquete
+        run: |
+          dpkg-deb --info dist/*.deb
+          dpkg-deb --contents dist/*.deb | head -20
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: easycontrol-deb
+          path: dist/*.deb
+          if-no-files-found: error
+          retention-days: 14
+
+  apk:
+    name: Android (APK debug)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Preparar caché de buildozer
+        uses: actions/cache@v4
+        with:
+          path: src/phone/.buildozer/android/platform
+          key: buildozer-platform-${{ runner.os }}-${{ hashFiles('src/phone/buildozer.spec') }}
+          restore-keys: buildozer-platform-${{ runner.os }}-
+
+      - name: Compilar APK debug con buildozer
+        run: bash src/phone/build-apk.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: easycontrol-apk-debug
+          path: src/phone/bin/*.apk
+          if-no-files-found: error
+          retention-days: 14

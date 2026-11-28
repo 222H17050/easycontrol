@@ -45,6 +45,20 @@ Para el `.deb`:
 bash src/pc/packaging/build-deb.sh
 ```
 
+## Descargas de prueba desde GitHub Actions
+
+El workflow **Build para pruebas (APK + DEB)** compila ambos artefactos en cada
+push a `main`, en pull requests y también manualmente con *Run workflow*.
+
+Entra en `Actions → Build para pruebas (APK + DEB) →` el run que quieras y
+descarga los artefactos:
+
+- `easycontrol-deb` → `.deb` para instalar en el PC Linux.
+- `easycontrol-apk-debug` → APK debug para instalar en el móvil.
+
+Los artefactos se conservan 14 días. Los tags `v*` además publican una release
+con ambos archivos y `SHA256SUMS.txt`.
+
 ## Licencia
 
 MIT. Código nuevo escrito para este proyecto.
