@@ -1,0 +1,10 @@
+{"t":"move","dx":3.5,"dy":-2.0}
+{"t":"button","button":"left","action":"click"}
+{"t":"scroll","dx":0.0,"dy":-1.5}
+{"t":"text","text":"hola ñ"}
+{"t":"key","key":"c","mods":["ctrl"]}
+{"t":"gesture","gesture":"zoom_in"}
+{"t":"pair","pin":"123456"}
+{"t":"token","token":"abc123"}
+{"t":"auth","ok":true,"message":"OK","token":"abc123","mac":"aa:bb:cc:dd:ee:ff"}
+{"t":"status","message":"Teléfono conectado"}

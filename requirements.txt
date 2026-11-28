@@ -1,9 +1,8 @@
-# PC receiver (Linux X11)
-PySide6-Essentials>=6.6
+# Servidor Python (Linux X11), sin GUI
 python-xlib>=0.33
 cryptography>=42
-kivy>=2.2          # para probar la UI del móvil en escritorio
+
+# Solo para compilar el binario local
 pyinstaller>=6.0
 
-# Android phone app is built by buildozer with: python3,kivy
-# Shared runtime uses only the Python standard library.
+# La app Android es Kotlin/Gradle; no usa Python.
