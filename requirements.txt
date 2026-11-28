@@ -1,0 +1,9 @@
+# PC receiver (Linux X11)
+PySide6-Essentials>=6.6
+python-xlib>=0.33
+cryptography>=42
+kivy>=2.2          # para probar la UI del móvil en escritorio
+pyinstaller>=6.0
+
+# Android phone app is built by buildozer with: python3,kivy
+# Shared runtime uses only the Python standard library.

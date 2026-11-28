@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=EasyControl
+Comment=Control this PC from your Android phone
+Exec=easycontrol
+Icon=easycontrol
+Categories=Utility;RemoteAccess;
+Terminal=false

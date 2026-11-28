@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.easycontrol</id>
+  <name>EasyControl</name>
+  <summary>Control your Linux PC from an Android phone</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>Pair a phone with this PC and use its touchpad to move the pointer,
+    click, drag, scroll, type, send shortcuts and use desktop gestures.</p>
+  </description>
+  <launchable type="desktop-id">easycontrol.desktop</launchable>
+</component>
