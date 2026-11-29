@@ -95,8 +95,8 @@ Con una TTY aparece este menú; `Ctrl+C` también sale:
 
 ## Instalación en el móvil
 
-Descarga `easycontrol-debug.apk` de la release e instálalo (`adb install -r`,
-o abriendo el APK en el teléfono). La primera pantalla muestra:
+Descarga `easycontrol-release.apk` de la release (firmado) e instálalo
+(`adb install -r`, o abriendo el APK en el teléfono). La primera pantalla muestra:
 
 - **Dispositivos guardados**: toca una IP para cargarla, o `✕` para borrar ese
   PC (huella y credenciales incluidas).
@@ -133,6 +133,62 @@ escritorios virtuales, con los nombres y el orden de NectarLink.
   exportable de AndroidKeyStore (`token_enc`); en `SharedPreferences` no queda
   token en texto plano.
 
+## Verificación de las descargas
+
+Cada release publica `SHA256SUMS.txt` (y su copia `SHA256SUMS`), firmas GPG
+`.asc` para cada archivo y la clave pública `easycontrol-public.asc`. Para
+comprobar lo que descargaste:
+
+```sh
+# 1) Suma SHA-256 (--ignore-missing porque el fichero incluye varios artefactos)
+sha256sum -c SHA256SUMS.txt --ignore-missing
+
+# 2) Importa la clave pública publicada en la release
+gpg --import easycontrol-public.asc
+
+# 3) Verifica las firmas detached
+gpg --verify easycontrol_0.2.0_amd64.deb.asc easycontrol_0.2.0_amd64.deb
+gpg --verify easycontrol-release.apk.asc easycontrol-release.apk
+```
+
+El instalador `install.sh` ya comprueba el SHA-256 del `.deb`; la firma GPG es
+una capa adicional opcional. En Android, `apksigner verify` se ejecuta en CI
+antes de publicar.
+
+## Secretos de GitHub para las releases
+
+El workflow `release.yml` (tag `v*` o ejecución manual) necesita estos secretos
+en **Settings → Secrets and variables → Actions → New repository secret**.
+No hay valores reales en el repositorio: son todos placeholders.
+
+| Secreto | Contenido |
+| --- | --- |
+| `KEYSTORE_BASE64` | `base64 -w0 release.jks` del keystore de firma de Android |
+| `KEYSTORE_PASSWORD` | contraseña del keystore (`<password-del-keystore>`) |
+| `KEY_ALIAS` | alias de la clave (`<alias-de-la-clave>`) |
+| `KEY_PASSWORD` | contraseña de esa clave (`<password-de-la-clave>`) |
+| `GPG_PRIVATE_KEY` | clave privada GPG armada y codificada en base64 |
+| `GPG_PASSPHRASE` | frase de paso de esa clave GPG |
+
+Generación orientativa (en tu máquina, nunca en el repo):
+
+```sh
+# Keystore Android
+keytool -genkeypair -v -keystore release.jks -alias <alias-de-la-clave> \
+  -keyalg RSA -keysize 2048 -validity 10000
+base64 -w0 release.jks        # -> KEYSTORE_BASE64
+
+# Clave GPG
+gpg --full-generate-key
+gpg --armor --export-secret-keys <ID-DE-TU-CLAVE> | base64 -w0   # -> GPG_PRIVATE_KEY
+```
+
+Si los secretos no están configurados, el workflow falla con un mensaje claro
+en lugar de publicar artefactos sin firmar. Los builds locales siguen
+funcionando sin ellos: `scripts/build-apk.sh` genera el debug y
+`scripts/build-apk-release.sh` genera un release sin firmar si no hay variables
+de entorno de firma.
+
 ## Wayland y permisos
 
 En Wayland se usa `input_wayland.py`: crea un teclado/ratón virtual con
@@ -159,10 +215,11 @@ con `wl-copy` + Ctrl+V, así que `wl-clipboard` es recomendable en Wayland.
 ## Compilación y pruebas
 
 ```sh
-bash scripts/test.sh          # unittest + pruebas JVM de Kotlin
-bash scripts/build-server.sh  # dist/easycontrol (PyInstaller onefile)
-bash scripts/build-deb.sh     # dist/easycontrol_<versión>_<arch>.deb
-bash scripts/build-apk.sh     # dist/easycontrol-debug.apk
+bash scripts/test.sh               # unittest + pruebas JVM de Kotlin
+bash scripts/build-server.sh       # dist/easycontrol (PyInstaller onefile)
+bash scripts/build-deb.sh          # dist/easycontrol_<versión>_<arch>.deb
+bash scripts/build-apk.sh          # dist/easycontrol-debug.apk
+bash scripts/build-apk-release.sh  # dist/easycontrol-release.apk (firmado si hay env)
 ```
 
 Requisitos: Python 3 con `cryptography`, `evdev`, `python-xlib`, `segno` (el QR
@@ -176,9 +233,12 @@ antes de correr los tests.
 ## CI y releases
 
 - `ci.yml`: tests en push a `main`, PRs y ejecución manual.
-- `build.yml`: artefactos `.deb` y APK en push/PR/manual.
-- `release.yml`: al hacer un tag `v*`, publica `.deb`, APK y `SHA256SUMS.txt`.
-  La versión del `.deb` se toma del tag (por ejemplo, `v0.2.0` → `0.2.0`).
+- `build.yml`: artefactos de prueba `.deb` y APK debug en push/PR/manual.
+- `release.yml`: con un tag `v*` o `workflow_dispatch` compila el `.deb` y el
+  APK release, verifica `apksigner`, firma todo con GPG, comprueba cada firma
+  con `gpg --verify` y publica en el Release: `.deb`, `.apk`, `SHA256SUMS`,
+  `SHA256SUMS.txt`, `easycontrol-public.asc` y los `.asc` de cada archivo. La
+  versión se toma del tag (por ejemplo, `v0.2.0` → `0.2.0`).
 
 ## Licencia
 

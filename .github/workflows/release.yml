@@ -1,12 +1,25 @@
-name: Release
+name: Release firmada
+
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versión a publicar (sin la v)"
+        required: true
+        default: "0.2.0"
+
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   deb:
+    name: Servidor Python (.deb)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -14,17 +27,21 @@ jobs:
         with:
           python-version: "3.11"
       - name: Dependencias de compilación
-        run: python3 -m pip install python-xlib cryptography segno pyinstaller
-      - name: Build .deb
-        env:
-          VERSION: ${GITHUB_REF_NAME#v}
+        run: python3 -m pip install python-xlib cryptography segno pyinstaller evdev
+      - name: Versión
+        run: |
+          VERSION="${{ github.event.inputs.version || github.ref_name }}"
+          echo "VERSION=${VERSION#v}" >> "$GITHUB_ENV"
+      - name: Compilar .deb
         run: bash scripts/build-deb.sh
       - uses: actions/upload-artifact@v4
         with:
           name: deb
           path: dist/*.deb
+          if-no-files-found: error
 
   apk:
+    name: Android (APK release firmado)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -32,14 +49,44 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - name: Build APK debug con Gradle
-        run: bash scripts/build-apk.sh
+      - name: Decodificar keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "Falta el secreto KEYSTORE_BASE64" >&2
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/easycontrol-signing"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/easycontrol-signing/release.jks"
+          test -s "$RUNNER_TEMP/easycontrol-signing/release.jks"
+      - name: Compilar y firmar APK
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/easycontrol-signing/release.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: bash scripts/build-apk-release.sh
+      - name: Verificar firma del APK
+        run: |
+          SDK="${ANDROID_HOME:-$HOME/Android/Sdk}"
+          SIGNER="$(find "$SDK/build-tools" -name apksigner -type f -print -quit)"
+          if [ -z "$SIGNER" ]; then
+            echo "No se encontró apksigner en $SDK/build-tools" >&2
+            exit 1
+          fi
+          "$SIGNER" verify --verbose dist/easycontrol-release.apk
       - uses: actions/upload-artifact@v4
         with:
           name: apk
-          path: dist/easycontrol-debug.apk
+          path: dist/easycontrol-release.apk
+          if-no-files-found: error
+      - name: Limpiar keystore
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/easycontrol-signing"
 
   publish:
+    name: Firmar y publicar Release
     needs: [deb, apk]
     runs-on: ubuntu-latest
     steps:
@@ -47,11 +94,58 @@ jobs:
         with:
           path: files
           merge-multiple: true
-      - name: Publish release
+      - name: Versión y tag
+        id: version
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            VERSION="${{ github.event.inputs.version }}"
+          else
+            VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Importar clave GPG
         env:
-          GH_TOKEN: ${{ github.token }}
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          if [ -z "$GPG_PRIVATE_KEY" ] || [ -z "$GPG_PASSPHRASE" ]; then
+            echo "Faltan los secretos GPG_PRIVATE_KEY o GPG_PASSPHRASE" >&2
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/easycontrol-gpg"
+          case "$GPG_PRIVATE_KEY" in
+            *"BEGIN PGP PRIVATE KEY BLOCK"*)
+              printf '%s\n' "$GPG_PRIVATE_KEY" > "$RUNNER_TEMP/easycontrol-gpg/private.asc" ;;
+            *)
+              printf '%s' "$GPG_PRIVATE_KEY" | base64 --decode > "$RUNNER_TEMP/easycontrol-gpg/private.asc" ;;
+          esac
+          gpg --batch --import "$RUNNER_TEMP/easycontrol-gpg/private.asc"
+      - name: Sumas, firmas y verificación
+        env:
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
         run: |
           cd files
-          sha256sum *.deb *.apk > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" *.deb *.apk SHA256SUMS.txt \
-            --repo "$GITHUB_REPOSITORY" --title "EasyControl ${GITHUB_REF_NAME#v}" --generate-notes
+          gpg --armor --export > easycontrol-public.asc
+          sha256sum *.deb *.apk easycontrol-public.asc > SHA256SUMS.txt
+          cp SHA256SUMS.txt SHA256SUMS
+          for f in *.deb *.apk easycontrol-public.asc SHA256SUMS.txt SHA256SUMS; do
+            gpg --batch --yes --pinentry-mode loopback --passphrase "$GPG_PASSPHRASE" \
+              --detach-sign --armor --output "$f.asc" "$f"
+          done
+          for f in *.asc; do
+            gpg --verify "$f" "${f%.asc}"
+          done
+      - name: Publicar Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          cd files
+          gh release create "$TAG" --target "$GITHUB_SHA" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "EasyControl $VERSION" --generate-notes *
+      - name: Limpiar claves temporales
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/easycontrol-gpg"

@@ -10,3 +10,11 @@ src/android/.gradle/
 src/android/build/
 src/android/app/build/
 src/android/local.properties
+
+# Firmas: nunca versionar llaves ni firmas generadas
+*.jks
+*.keystore
+keystore.properties
+*.asc
+*.gpg
+*.pgp
