@@ -36,7 +36,7 @@ fi
 if [ "$need_root" -eq 1 ] && ! id -nG 2>/dev/null | tr ' ' '\n' | grep -qx input; then
   if ! command -v "$HELPER" >/dev/null 2>&1; then
     echo "EasyControl necesita root para uinput en Wayland." >&2
-    echo "Instala policykit-1, añade tu usuario al grupo 'input' o usa" >&2
+    echo "Instala pkexec, añade tu usuario al grupo 'input' o usa" >&2
     echo "EASYCONTROL_ROOT_HELPER=sudo easycontrol --pin 123456" >&2
     exit 1
   fi
@@ -70,7 +70,7 @@ Version: ${VERSION}
 Section: utils
 Priority: optional
 Architecture: ${ARCH}
-Depends: python3, libx11-6, libxtst6, policykit-1
+Depends: python3, libx11-6, libxtst6
 Maintainer: EasyControl <https://github.com/222H17050/easycontrol>
 Description: Control your Linux PC from an Android phone
  EasyControl pairs an Android phone with a Linux PC over the local network
