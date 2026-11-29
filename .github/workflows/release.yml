@@ -158,12 +158,16 @@ jobs:
           gpg --armor --export > easycontrol-public.asc
           sha256sum *.deb *.apk easycontrol-public.asc > SHA256SUMS.txt
           cp SHA256SUMS.txt SHA256SUMS
-          for f in *.deb *.apk easycontrol-public.asc SHA256SUMS.txt SHA256SUMS; do
+          FILES="*.deb *.apk easycontrol-public.asc SHA256SUMS.txt SHA256SUMS"
+          for f in $FILES; do
             gpg --batch --yes --pinentry-mode loopback --passphrase "$GPG_PASSPHRASE" \
               --detach-sign --armor --output "$f.asc" "$f"
+            head -1 "$f.asc" | grep -q 'BEGIN PGP SIGNATURE'
           done
-          for f in *.asc; do
-            gpg --verify "$f" "${f%.asc}"
+          # Verificar sólo las firmas creadas arriba: '*.asc' incluiría la clave
+          # pública easycontrol-public.asc y GPG la tomaría como firma.
+          for f in $FILES; do
+            gpg --verify "$f.asc" "$f"
           done
       - name: Publicar Release
         env:
