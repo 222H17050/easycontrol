@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from common import protocol
 from server import config
-from server.server import ControlServer
+from server.server import AddressInUseError, ControlServer
 
 
 class ServerTests(unittest.TestCase):
@@ -92,6 +92,35 @@ class ServerTests(unittest.TestCase):
                     server.stop()
             finally:
                 config.CERT_PATH, config.KEY_PATH, config.TOKEN_PATH = originals
+
+    def test_second_instance_is_rejected(self):
+        """No se pueden abrir dos easycontrol en el mismo puerto."""
+        originals = (config.CERT_PATH, config.KEY_PATH, config.TOKEN_PATH, protocol.PORT)
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            config.CERT_PATH = directory / "cert.pem"
+            config.KEY_PATH = directory / "key.pem"
+            config.TOKEN_PATH = directory / "token"
+            with socket.socket() as probe:
+                probe.bind(("127.0.0.1", 0))
+                protocol.PORT = probe.getsockname()[1]
+            try:
+                first = ControlServer("123456", lambda _message: None)
+                first.start()
+                try:
+                    second = ControlServer("654321", lambda _message: None)
+                    with self.assertRaises(AddressInUseError) as caught:
+                        second.start()
+                    self.assertEqual(caught.exception.port, protocol.PORT)
+                finally:
+                    first.stop()
+            finally:
+                (
+                    config.CERT_PATH,
+                    config.KEY_PATH,
+                    config.TOKEN_PATH,
+                    protocol.PORT,
+                ) = originals
 
     def test_menu_actions(self):
         """Acciones que expone el menú de terminal: QR nuevo y token rotado."""

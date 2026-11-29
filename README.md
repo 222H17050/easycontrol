@@ -228,7 +228,10 @@ en terminal) y `pyinstaller`; JDK 17 y Android SDK (`ANDROID_HOME` o
 Gradle instalados globalmente.
 
 `tests/test_server.py` levanta TLS real en el puerto `8765`: detén el servidor
-antes de correr los tests.
+antes de correr los tests. Sólo puede haber una instancia: si el puerto ya está
+ocupado, el servidor avisa «ya hay otra instancia usando el puerto 8765» y
+termina con código 1, sin traceback. Cierra la otra terminal (opción 8 «Salir»)
+antes de iniciarlo de nuevo.
 
 ## CI y releases
 

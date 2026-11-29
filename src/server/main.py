@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from common import protocol
 from server import config
-from server.server import ControlServer
+from server.server import AddressInUseError, ControlServer
 
 Event = tuple[str, str]
 
@@ -194,12 +194,6 @@ def main(argv: list[str] | None = None) -> int:
 
     injector = None
     method = None
-    if not args.no_input and args.input != "none":
-        try:
-            injector, method = make_injector(args.input)
-        except Exception as exc:  # sin evdev/uinput o sin DISPLAY/python-xlib
-            log(f"Aviso: inyección desactivada ({exc})")
-
     events: queue.Queue[Event] = queue.Queue()
     stop = threading.Event()
     state = {"debug": args.debug}
@@ -225,7 +219,24 @@ def main(argv: list[str] | None = None) -> int:
         lambda message: events.put(("log", message)),
         lambda payload: events.put(("qr", payload)),
     )
-    server.start()
+    try:
+        server.start()
+    except AddressInUseError as exc:
+        print(f"EasyControl: no se puede iniciar: {exc}.", file=sys.stderr, flush=True)
+        print(
+            "  Cierra la otra instancia (opción 8 «Salir» en su menú) y vuelve a intentarlo.",
+            file=sys.stderr,
+            flush=True,
+        )
+        return 1
+
+    # El puerto ya está reservado: ahora sí se puede tomar /dev/uinput.
+    if not args.no_input and args.input != "none":
+        try:
+            injector, method = make_injector(args.input)
+        except Exception as exc:  # sin evdev/uinput o sin DISPLAY/python-xlib
+            log(f"Aviso: inyección desactivada ({exc})")
+
     print_banner(pin, method)
     if method:
         log(f"Inyección: {method}")

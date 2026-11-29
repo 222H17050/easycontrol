@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import errno
 import hmac
 import json
 import secrets
@@ -17,6 +18,14 @@ from server import config
 MAX_AUTH_ATTEMPTS = 5
 AUTH_WINDOW_SECONDS = 60.0
 QR_TTL_SECONDS = 300.0
+
+
+class AddressInUseError(RuntimeError):
+    """Ya hay otra instancia de EasyControl escuchando en el puerto."""
+
+    def __init__(self, port: int = protocol.PORT) -> None:
+        super().__init__(f"ya hay otra instancia usando el puerto {port}")
+        self.port = port
 
 
 class ControlServer:
@@ -41,6 +50,7 @@ class ControlServer:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._client: socket.socket | None = None
+        self._listener: socket.socket | None = None
         self.connected = False
         self._auth_lock = threading.Lock()
         self._failures: list[float] = []
@@ -119,8 +129,21 @@ class ControlServer:
             return True
 
     def start(self) -> None:
+        """Enlaza el puerto antes de lanzar el hilo: una segunda instancia falla aquí."""
         config.ensure_certificate()
         self._new_qr(announce=False)
+        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            listener.bind(("0.0.0.0", protocol.PORT))
+            listener.listen(5)
+        except OSError as exc:
+            listener.close()
+            if exc.errno == errno.EADDRINUSE:
+                raise AddressInUseError(protocol.PORT) from exc
+            raise
+        listener.settimeout(1.0)
+        self._listener = listener
         self._thread = threading.Thread(target=self._serve, daemon=True, name="easycontrol-server")
         self._thread.start()
 
@@ -135,6 +158,12 @@ class ControlServer:
         if self._thread and self._thread.is_alive():
             self._thread.join(timeout=2.0)
         self._thread = None
+        listener, self._listener = self._listener, None
+        if listener is not None:
+            try:
+                listener.close()
+            except OSError:
+                pass
 
     def _context(self) -> ssl.SSLContext:
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -142,26 +171,26 @@ class ControlServer:
         return context
 
     def _serve(self) -> None:
-        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        listener.bind(("0.0.0.0", protocol.PORT))
-        listener.listen(5)
-        listener.settimeout(1.0)
-        context = self._context()
-        self.on_status(f"Escuchando en 0.0.0.0:{protocol.PORT}")
-        while not self._stop.is_set():
-            with self._qr_lock:
-                expired = bool(self.qr_expires) and time.monotonic() >= self.qr_expires
-            if expired:
-                self._new_qr()
-            try:
-                raw, _ = listener.accept()
-            except socket.timeout:
-                continue
-            except OSError:
-                break
-            threading.Thread(target=self._client_loop, args=(raw, context), daemon=True).start()
-        listener.close()
+        listener = self._listener
+        if listener is None:
+            return
+        try:
+            context = self._context()
+            self.on_status(f"Escuchando en 0.0.0.0:{protocol.PORT}")
+            while not self._stop.is_set():
+                with self._qr_lock:
+                    expired = bool(self.qr_expires) and time.monotonic() >= self.qr_expires
+                if expired:
+                    self._new_qr()
+                try:
+                    raw, _ = listener.accept()
+                except socket.timeout:
+                    continue
+                except OSError:
+                    break
+                threading.Thread(target=self._client_loop, args=(raw, context), daemon=True).start()
+        finally:
+            listener.close()
 
     def _send(self, sock: socket.socket, message: dict) -> None:
         sock.sendall(protocol.encode(message))
