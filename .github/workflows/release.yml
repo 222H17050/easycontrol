@@ -49,6 +49,19 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Comprobar secretos de Android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          for v in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!v:-}" ]; then
+              echo "Falta el secreto $v en GitHub" >&2
+              exit 1
+            fi
+          done
       - name: Decodificar keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -70,7 +83,7 @@ jobs:
       - name: Verificar firma del APK
         run: |
           SDK="${ANDROID_HOME:-$HOME/Android/Sdk}"
-          SIGNER="$(find "$SDK/build-tools" -name apksigner -type f -print -quit)"
+          SIGNER="$(find "$SDK/build-tools" -type f -name apksigner | sort -V | tail -1)"
           if [ -z "$SIGNER" ]; then
             echo "No se encontró apksigner en $SDK/build-tools" >&2
             exit 1
@@ -104,6 +117,17 @@ jobs:
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Comprobar secretos GPG
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          for v in GPG_PRIVATE_KEY GPG_PASSPHRASE; do
+            if [ -z "${!v:-}" ]; then
+              echo "Falta el secreto $v en GitHub" >&2
+              exit 1
+            fi
+          done
       - name: Importar clave GPG
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
