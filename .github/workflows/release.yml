@@ -144,6 +144,9 @@ jobs:
             *)
               printf '%s' "$GPG_PRIVATE_KEY" | base64 --decode > "$RUNNER_TEMP/easycontrol-gpg/private.asc" ;;
           esac
+          echo "::warning::Clave decodificada: $(wc -c < "$RUNNER_TEMP/easycontrol-gpg/private.asc") bytes"
+          echo "::warning::SHA-256: $(sha256sum "$RUNNER_TEMP/easycontrol-gpg/private.asc" | cut -d' ' -f1)"
+          echo "::warning::Primera línea: $(head -1 "$RUNNER_TEMP/easycontrol-gpg/private.asc" | cut -c1-40)"
           gpg --batch --import "$RUNNER_TEMP/easycontrol-gpg/private.asc"
       - name: Sumas, firmas y verificación
         env:
