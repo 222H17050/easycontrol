@@ -49,19 +49,22 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - name: Comprobar secretos de Android
+      - name: Secreto KEYSTORE_BASE64
         env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          for v in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
-            if [ -z "${!v:-}" ]; then
-              echo "Falta el secreto $v en GitHub" >&2
-              exit 1
-            fi
-          done
+          VALUE: ${{ secrets.KEYSTORE_BASE64 }}
+        run: '[ -n "$VALUE" ]'
+      - name: Secreto KEYSTORE_PASSWORD
+        env:
+          VALUE: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: '[ -n "$VALUE" ]'
+      - name: Secreto KEY_ALIAS
+        env:
+          VALUE: ${{ secrets.KEY_ALIAS }}
+        run: '[ -n "$VALUE" ]'
+      - name: Secreto KEY_PASSWORD
+        env:
+          VALUE: ${{ secrets.KEY_PASSWORD }}
+        run: '[ -n "$VALUE" ]'
       - name: Decodificar keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -117,17 +120,14 @@ jobs:
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
-      - name: Comprobar secretos GPG
+      - name: Secreto GPG_PRIVATE_KEY
         env:
-          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
-          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
-        run: |
-          for v in GPG_PRIVATE_KEY GPG_PASSPHRASE; do
-            if [ -z "${!v:-}" ]; then
-              echo "Falta el secreto $v en GitHub" >&2
-              exit 1
-            fi
-          done
+          VALUE: ${{ secrets.GPG_PRIVATE_KEY }}
+        run: '[ -n "$VALUE" ]'
+      - name: Secreto GPG_PASSPHRASE
+        env:
+          VALUE: ${{ secrets.GPG_PASSPHRASE }}
+        run: '[ -n "$VALUE" ]'
       - name: Importar clave GPG
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
