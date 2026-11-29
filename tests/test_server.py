@@ -20,6 +20,17 @@ from server.server import AddressInUseError, ControlServer
 
 
 class ServerTests(unittest.TestCase):
+    def setUp(self):
+        # Cada prueba usa un puerto libre: así nunca choca con una instancia
+        # real ni con el TIME_WAIT de la prueba anterior (también en CI).
+        self._port_before = protocol.PORT
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            protocol.PORT = probe.getsockname()[1]
+
+    def tearDown(self):
+        protocol.PORT = self._port_before
+
     def test_pair_and_dispatch(self):
         originals = (config.CERT_PATH, config.KEY_PATH, config.TOKEN_PATH)
         with tempfile.TemporaryDirectory() as tmp:

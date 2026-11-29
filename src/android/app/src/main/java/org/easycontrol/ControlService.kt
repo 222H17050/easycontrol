@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 
@@ -60,7 +61,16 @@ class ControlService : Service() {
         super.onCreate()
         ControlSession.init(this)
         createChannel()
-        startForeground(NOTIFICATION_ID, notification(getString(R.string.notification_waiting)))
+        val notification = notification(getString(R.string.notification_waiting))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
         ControlSession.register(::onStatus)
         val host = ControlSession.savedHost()
         if (host.isNotEmpty()) {
