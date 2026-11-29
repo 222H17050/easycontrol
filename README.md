@@ -166,14 +166,14 @@ No hay valores reales en el repositorio: son todos placeholders.
 | `KEYSTORE_BASE64` | `base64 -w0 release.jks` del keystore de firma de Android |
 | `KEYSTORE_PASSWORD` | contraseña del keystore (`<password-del-keystore>`) |
 | `KEY_ALIAS` | alias de la clave (`<alias-de-la-clave>`) |
-| `KEY_PASSWORD` | contraseña de esa clave (`<password-de-la-clave>`) |
+| `KEY_PASSWORD` | contraseña de esa clave; con el PKCS12 de JDK 17 debe ser **la misma** que `KEYSTORE_PASSWORD` |
 | `GPG_PRIVATE_KEY` | clave privada GPG armada y codificada en base64 |
 | `GPG_PASSPHRASE` | frase de paso de esa clave GPG |
 
 Generación orientativa (en tu máquina, nunca en el repo):
 
 ```sh
-# Keystore Android
+# Keystore Android (PKCS12: usa la misma contraseña para store y key)
 keytool -genkeypair -v -keystore release.jks -alias <alias-de-la-clave> \
   -keyalg RSA -keysize 2048 -validity 10000
 base64 -w0 release.jks        # -> KEYSTORE_BASE64
