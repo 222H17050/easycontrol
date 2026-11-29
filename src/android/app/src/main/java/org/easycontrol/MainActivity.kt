@@ -1,9 +1,13 @@
 package org.easycontrol
 
+import android.Manifest
 import android.app.Activity
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -25,9 +29,19 @@ import org.json.JSONObject
 import kotlin.math.max
 
 private const val REQUEST_SCAN = 42
+private const val REQUEST_NOTIFICATIONS = 7
 
 class MainActivity : Activity() {
     private lateinit var client: RemoteClient
+    private val statusReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val message = intent.getStringExtra(ControlSession.STATUS_EXTRA) ?: return
+            setStatus(message)
+            if (message == "Conectado") {
+                onConnected(ControlSession.desiredHost.ifEmpty { ControlSession.savedHost() })
+            }
+        }
+    }
     private lateinit var prefs: SharedPreferences
     private lateinit var deviceList: ViewGroup
     private lateinit var hostField: EditText
@@ -60,8 +74,16 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        prefs = getSharedPreferences("easycontrol", MODE_PRIVATE)
-        client = RemoteClient(prefs, ::setStatus)
+        ControlSession.init(applicationContext)
+        prefs = ControlSession.prefs
+        // El cliente vive en el servicio: al volver a la app seguimos conectados.
+        client = ControlSession.client
+        startBackground()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+        }
 
         pad = findViewById(R.id.pad)
         strip = findViewById(R.id.strip)
@@ -124,14 +146,8 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.connect).setOnClickListener {
             val host = findViewById<EditText>(R.id.host).text.toString()
             val pin = findViewById<EditText>(R.id.pin).text.toString()
-            Thread {
-                try {
-                    client.connect(host, pin)
-                    runOnUiThread { onConnected(host.trim()) }
-                } catch (exc: Exception) {
-                    setStatus("No se pudo conectar: ${exc.message}")
-                }
-            }.start()
+            setStatus("Conectando con el PC…")
+            ControlService.connect(this, host, pin = pin)
         }
 
         findViewById<Button>(R.id.scan).setOnClickListener {
@@ -218,6 +234,32 @@ class MainActivity : Activity() {
         runOnUiThread { findViewById<TextView>(R.id.status).text = message }
     }
 
+    private fun startBackground() {
+        try {
+            ControlService.start(this)
+        } catch (exc: Exception) {
+            setStatus("No se pudo iniciar el servicio en segundo plano: ${exc.message}")
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val filter = IntentFilter(ControlSession.STATUS_ACTION)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(statusReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(statusReceiver, filter)
+        }
+        if (client.connected) {
+            onConnected(ControlSession.desiredHost.ifEmpty { ControlSession.savedHost() })
+        }
+    }
+
+    override fun onStop() {
+        unregisterReceiver(statusReceiver)
+        super.onStop()
+    }
+
     /** El QR del servidor trae IP, secreto de un solo uso y huella del certificado. */
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
@@ -241,14 +283,8 @@ class MainActivity : Activity() {
         hosts.add(host)
         prefs.edit().putStringSet("hosts", hosts).putString("host", host).apply()
         renderDevices()
-        Thread {
-            try {
-                client.connect(host, qrSecret = secret, expectedFingerprint = fingerprint)
-                runOnUiThread { onConnected(host) }
-            } catch (exc: Exception) {
-                setStatus("No se pudo conectar por QR: ${exc.message}")
-            }
-        }.start()
+        setStatus("Conectando por QR…")
+        ControlService.connect(this, host, secret = secret, fingerprint = fingerprint)
     }
 
     /** Estado común tras emparejar por PIN, token o QR. */
@@ -270,7 +306,7 @@ class MainActivity : Activity() {
     }
 
     private fun goHome() {
-        client.disconnect()
+        ControlService.disconnect(this)
         inputManager.hideSoftInputFromWindow(field.windowToken, 0)
         field.clearFocus()
         showSettings = false
@@ -430,7 +466,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        client.disconnect()
+        // No desconectamos aquí: el servicio mantiene el control en segundo plano.
         super.onDestroy()
     }
 }

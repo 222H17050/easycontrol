@@ -26,7 +26,7 @@ jobs:
         run: python3 -m pip install python-xlib cryptography segno pyinstaller evdev
       - name: Compilar .deb
         env:
-          VERSION: 0.2.0+${{ github.run_number }}
+          VERSION: 0.3.0+${{ github.run_number }}
         run: bash scripts/build-deb.sh
       - name: Comprobación rápida del paquete
         run: |

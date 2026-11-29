@@ -10,4 +10,6 @@
     <string name="no_devices">Ninguno: conéctate una vez para guardar el PC</string>
     <string name="status_initial">Escribe la IP y el PIN del PC</string>
     <string name="text_hint">Texto en vivo</string>
+    <string name="notification_channel">Conexión EasyControl</string>
+    <string name="notification_waiting">EasyControl esperando el móvil</string>
 </resources>

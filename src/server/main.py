@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Servidor headless de EasyControl con menú interactivo en la terminal."""
+"""CLI de EasyControl: servidor en terminal o en segundo plano."""
 
 from __future__ import annotations
 
@@ -15,16 +15,23 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from common import protocol
-from server import config
+from server import config, daemon
 from server.server import AddressInUseError, ControlServer
 
 Event = tuple[str, str]
+COMMANDS = ("start", "connect", "status", "stop")
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        prog="easycontrol-server",
+        prog="easycontrol",
         description="Controla un PC Linux (Wayland/X11) desde el móvil en la red local.",
+    )
+    parser.add_argument(
+        "command",
+        nargs="?",
+        choices=COMMANDS,
+        help="start (segundo plano), connect (ver QR), status o stop",
     )
     parser.add_argument("--pin", help="PIN de 6 dígitos fijo (por defecto, aleatorio por sesión)")
     parser.add_argument("--no-input", action="store_true", help="emparejar sin inyectar eventos")
@@ -36,6 +43,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--debug", action="store_true", help="imprimir cada evento recibido")
     parser.add_argument("--no-menu", action="store_true", help="no abrir el menú interactivo")
+    parser.add_argument("--_daemon-child", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.pin is not None and (len(args.pin) != 6 or not args.pin.isdigit()):
         parser.error("--pin debe tener 6 dígitos")
@@ -80,6 +88,19 @@ def print_banner(pin: str, method: str | None) -> None:
     print(f"  Inyección: {method or 'desactivada'}", flush=True)
 
 
+def print_status(server: ControlServer, method: str | None, debug: bool) -> None:
+    print("\n--- Estado ---", flush=True)
+    print(f"  Móvil:      {'conectado' if server.connected else 'desconectado'}", flush=True)
+    print(f"  PIN:        {server.pin}", flush=True)
+    print(f"  Token:      {server.token[:8]}…{server.token[-4:]}  (~/.config/easycontrol/token)", flush=True)
+    print(f"  Huella TLS: {config.certificate_fingerprint()}", flush=True)
+    print(f"  Red:        {', '.join(config.local_ips())}:{protocol.PORT}", flush=True)
+    print(f"  Inyección:  {method or 'desactivada'}", flush=True)
+    print(f"  Eventos:    {'ON' if debug else 'OFF'}", flush=True)
+    print(f"  QR:         {int(server.qr_remaining())} s restantes", flush=True)
+    print(f"  Intentos:   {server.failed_attempts()} recientes", flush=True)
+
+
 def draw_menu(server: ControlServer, method: str | None, debug: bool) -> None:
     """Menú compacto: lo justo para operar el emparejamiento y la sesión."""
     state = "Móvil conectado" if server.connected else "Esperando móvil"
@@ -92,19 +113,6 @@ def draw_menu(server: ControlServer, method: str | None, debug: bool) -> None:
     print("  1) Estado      2) Mostrar QR   3) Nuevo QR", flush=True)
     print("  4) Cambiar PIN 5) Rotar token  6) Eventos ON/OFF", flush=True)
     print("  7) Desconectar 8) Salir", flush=True)
-
-
-def print_status(server: ControlServer, method: str | None, debug: bool) -> None:
-    print("\n--- Estado ---", flush=True)
-    print(f"  Móvil:      {'conectado' if server.connected else 'desconectado'}", flush=True)
-    print(f"  PIN:        {server.pin}", flush=True)
-    print(f"  Token:      {server.token[:8]}…{server.token[-4:]}  (~/.config/easycontrol/token)", flush=True)
-    print(f"  Huella TLS: {config.certificate_fingerprint()}", flush=True)
-    print(f"  Red:        {', '.join(config.local_ips())}:{protocol.PORT}", flush=True)
-    print(f"  Inyección:  {method or 'desactivada'}", flush=True)
-    print(f"  Eventos:    {'ON' if debug else 'OFF'}", flush=True)
-    print(f"  QR:         {int(server.qr_remaining())} s restantes", flush=True)
-    print(f"  Intentos:   {server.failed_attempts()} recientes", flush=True)
 
 
 def read_stdin(events: queue.Queue[Event]) -> None:
@@ -188,15 +196,11 @@ def passive_loop(events: queue.Queue[Event], stop: threading.Event) -> None:
             show_qr(value)
 
 
-def main(argv: list[str] | None = None) -> int:
-    args = parse_args(argv)
+def create_runtime(args: argparse.Namespace, events: queue.Queue[Event], stop: threading.Event, state: dict):
+    """Arranca el TLS y la inyección; devuelve None si ya hay otra instancia."""
     pin = args.pin or config.new_pin()
-
     injector = None
     method = None
-    events: queue.Queue[Event] = queue.Queue()
-    stop = threading.Event()
-    state = {"debug": args.debug}
 
     def on_signal(*_arguments) -> None:
         stop.set()
@@ -224,11 +228,11 @@ def main(argv: list[str] | None = None) -> int:
     except AddressInUseError as exc:
         print(f"EasyControl: no se puede iniciar: {exc}.", file=sys.stderr, flush=True)
         print(
-            "  Cierra la otra instancia (opción 8 «Salir» en su menú) y vuelve a intentarlo.",
+            "  Cierra la otra instancia (opción 8 «Salir» en su menú) o usa 'easycontrol stop'.",
             file=sys.stderr,
             flush=True,
         )
-        return 1
+        return None
 
     # El puerto ya está reservado: ahora sí se puede tomar /dev/uinput.
     if not args.no_input and args.input != "none":
@@ -236,7 +240,25 @@ def main(argv: list[str] | None = None) -> int:
             injector, method = make_injector(args.input)
         except Exception as exc:  # sin evdev/uinput o sin DISPLAY/python-xlib
             log(f"Aviso: inyección desactivada ({exc})")
+    state["method"] = method
+    return server, injector, method, pin
 
+
+def close_runtime(server: ControlServer, injector, stop: threading.Event) -> None:
+    stop.set()
+    server.stop()
+    if injector is not None:
+        injector.close()
+
+
+def run_foreground(args: argparse.Namespace) -> int:
+    events: queue.Queue[Event] = queue.Queue()
+    stop = threading.Event()
+    state: dict[str, bool] = {"debug": args.debug}
+    runtime = create_runtime(args, events, stop, state)
+    if runtime is None:
+        return 1
+    server, injector, method, pin = runtime
     print_banner(pin, method)
     if method:
         log(f"Inyección: {method}")
@@ -250,12 +272,163 @@ def main(argv: list[str] | None = None) -> int:
             passive_loop(events, stop)
     except KeyboardInterrupt:
         pass
-    stop.set()
-    server.stop()
-    if injector is not None:
-        injector.close()
+    close_runtime(server, injector, stop)
     log("Servidor detenido")
     return 0
+
+
+def run_background(args: argparse.Namespace) -> int:
+    """Cuerpo del hijo lanzado por `easycontrol start`."""
+    events: queue.Queue[Event] = queue.Queue()
+    stop = threading.Event()
+    state: dict = {"debug": args.debug}
+    runtime = create_runtime(args, events, stop, state)
+    if runtime is None:
+        return 1
+    server, injector, method, pin = runtime
+    state["stop"] = stop
+    daemon.write_pid()
+    control = threading.Thread(
+        target=daemon.serve_control,
+        args=(server, state),
+        daemon=True,
+        name="easycontrol-control",
+    )
+    control.start()
+    log(f"Servidor en segundo plano · PIN {pin} · {', '.join(config.local_ips())}:{protocol.PORT}")
+    if method:
+        log(f"Inyección: {method}")
+
+    try:
+        while not stop.is_set():
+            try:
+                kind, value = events.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            if kind in ("quit", "eof"):
+                break
+            if kind == "log":
+                log(value)
+            elif kind == "qr":
+                log(f"QR renovado: {value}")
+    except KeyboardInterrupt:
+        pass
+    close_runtime(server, injector, stop)
+    control.join(timeout=1.0)
+    daemon.remove_pid()
+    log("Servidor en segundo plano detenido")
+    return 0
+
+
+def daemon_argv(args: argparse.Namespace) -> list[str]:
+    """Comando con el que se relanza el binario como servicio independiente."""
+    if getattr(sys, "frozen", False):
+        base = [sys.executable]
+    else:
+        base = [sys.executable, str(Path(__file__).resolve())]
+    flags = ["--_daemon-child"]
+    if args.pin is not None:
+        flags += ["--pin", args.pin]
+    if args.no_input:
+        flags.append("--no-input")
+    if args.input != "auto":
+        flags += ["--input", args.input]
+    if args.debug:
+        flags.append("--debug")
+    return base + flags
+
+
+def print_remote_status(status: dict) -> None:
+    mobile = "conectado" if status.get("connected") else "esperando móvil"
+    print(
+        f"  PID {status.get('pid')} · Móvil {mobile} · PIN {status.get('pin')}",
+        flush=True,
+    )
+    print(
+        f"  Red: {', '.join(status.get('ips', []))}:{status.get('port')} · "
+        f"Inyección: {status.get('injection') or 'desactivada'}",
+        flush=True,
+    )
+    print(f"  Token: {status.get('token')} · huella TLS en el PC", flush=True)
+
+
+def unavailable() -> int:
+    print(
+        "No hay servidor en segundo plano. Arráncalo con: easycontrol start --pin 123456",
+        file=sys.stderr,
+        flush=True,
+    )
+    return 1
+
+
+def cmd_start(args: argparse.Namespace) -> int:
+    pid = daemon.running_pid()
+    if pid is not None:
+        print(
+            f"Ya hay un easycontrol en segundo plano (PID {pid}). "
+            "Usa 'easycontrol connect' para ver el QR o 'easycontrol stop' para cerrarlo.",
+            flush=True,
+        )
+        return 1
+    return daemon.spawn(daemon_argv(args))
+
+
+def cmd_connect() -> int:
+    try:
+        answer = daemon.request({"cmd": "qr"})
+        status = daemon.request({"cmd": "status"})
+    except OSError:
+        return unavailable()
+    if not answer.get("ok"):
+        print(f"Error del servidor: {answer.get('message')}", file=sys.stderr, flush=True)
+        return 1
+    show_qr(answer["qr"])
+    print_remote_status(status)
+    print(f"  QR válido {answer.get('remaining', 0)} s; caduca solo y se renueva.", flush=True)
+    return 0
+
+
+def cmd_status() -> int:
+    try:
+        status = daemon.request({"cmd": "status"})
+    except OSError:
+        return unavailable()
+    if not status.get("ok"):
+        print(f"Error del servidor: {status.get('message')}", file=sys.stderr, flush=True)
+        return 1
+    print_remote_status(status)
+    print(f"  QR: {status.get('qr_remaining', 0)} s restantes", flush=True)
+    return 0
+
+
+def cmd_stop() -> int:
+    try:
+        answer = daemon.request({"cmd": "quit"})
+    except OSError:
+        return unavailable()
+    if not answer.get("ok"):
+        print(f"Error del servidor: {answer.get('message')}", file=sys.stderr, flush=True)
+        return 1
+    deadline = time.monotonic() + 5.0
+    while daemon.read_pid() is not None and time.monotonic() < deadline:
+        time.sleep(0.1)
+    print("Servidor en segundo plano detenido", flush=True)
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    if args._daemon_child:
+        return run_background(args)
+    if args.command == "start":
+        return cmd_start(args)
+    if args.command == "connect":
+        return cmd_connect()
+    if args.command == "status":
+        return cmd_status()
+    if args.command == "stop":
+        return cmd_stop()
+    return run_foreground(args)
 
 
 if __name__ == "__main__":

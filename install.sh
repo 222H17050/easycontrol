@@ -2,8 +2,8 @@
 # Instalador de EasyControl para Linux (Debian/Ubuntu y derivados).
 # Uso:
 #   curl -fsSL https://raw.githubusercontent.com/222H17050/easycontrol/main/install.sh | bash
-#   bash install.sh dist/easycontrol_0.2.0_amd64.deb
-#   bash install.sh --check dist/easycontrol_0.2.0_amd64.deb
+#   bash install.sh dist/easycontrol_0.3.0_amd64.deb
+#   bash install.sh --check dist/easycontrol_0.3.0_amd64.deb
 set -euo pipefail
 
 REPO="222H17050/easycontrol"

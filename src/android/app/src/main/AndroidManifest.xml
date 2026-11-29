@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <application
@@ -28,5 +30,10 @@
             android:name=".ScanActivity"
             android:exported="false"
             android:screenOrientation="portrait" />
+
+        <service
+            android:name=".ControlService"
+            android:exported="false"
+            android:stopWithTask="false" />
     </application>
 </manifest>

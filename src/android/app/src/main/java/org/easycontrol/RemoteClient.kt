@@ -31,6 +31,7 @@ import kotlin.concurrent.withLock
 class RemoteClient(
     private val prefs: SharedPreferences,
     private val onStatus: (String) -> Unit,
+    private val onDisconnected: (() -> Unit)? = null,
 ) {
     private val lock = ReentrantLock()
     private var socket: SSLSocket? = null
@@ -307,6 +308,7 @@ class RemoteClient(
         readerThread = null
         writerThread = null
         onStatus("Desconectado del PC")
+        onDisconnected?.invoke()
     }
 
     fun wake(): Boolean {

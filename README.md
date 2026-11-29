@@ -6,10 +6,13 @@ cámara, gamepad ni ver la pantalla del PC. Todo ocurre en tu red local.
 
 ## Qué incluye
 
-- **Servidor Python sin interfaz gráfica**: corre en la terminal, escucha TLS en
-  el puerto `8765`, muestra un menú interactivo y un QR de emparejamiento.
+- **Servidor Python sin interfaz gráfica**: corre en la terminal o en segundo
+  plano, escucha TLS en el puerto `8765`, muestra un menú interactivo y un QR
+  de emparejamiento.
 - **App Android nativa en Kotlin**: pad táctil, botones de ratón, teclado en
-  vivo, atajos, gestos y Wake-on-LAN. Sin Kivy, sin Python en el móvil.
+  vivo, atajos, gestos y Wake-on-LAN. La conexión vive en un servicio en primer
+  plano, así que sigue controlando el PC aunque salgas de la app. Sin Kivy, sin
+  Python en el móvil.
 - **Protocolo compartido**: `src/common/protocol.py` es la fuente; los mismos
   vectores se validan en Python y en Kotlin.
 
@@ -38,7 +41,7 @@ bash install.sh --check
 ### Desde un paquete `.deb`
 
 ```sh
-pkexec dpkg -i dist/easycontrol_0.2.0_amd64.deb
+pkexec dpkg -i dist/easycontrol_0.3.0_amd64.deb
 ```
 
 El paquete instala `/usr/bin/easycontrol`, el binario autocontenido en
@@ -74,6 +77,24 @@ puerto, la huella del certificado y un secreto de emparejamiento de un solo
 uso, válido 5 minutos. Debajo del QR están los datos en texto por si la cámara
 no lo lee.
 
+### Servidor en segundo plano
+
+Para dejarlo corriendo y poder cerrar la terminal:
+
+```sh
+easycontrol start --pin 123456
+# ...cierra la terminal, abre otra...
+easycontrol connect   # muestra el QR vigente y el estado
+easycontrol status    # sólo el estado
+easycontrol stop      # detiene el servicio y libera el puerto
+```
+
+Sólo puede haber una instancia: si ya está activo, `start` avisa en vez de
+fallar con `Address already in use`. El servicio escribe su PID, su log y un
+socket de control en `~/.config/easycontrol/`; `connect` habla con ese socket,
+así que el QR mostrado siempre es el vigente (se renueva solo cada 5 minutos).
+Equivalen al menú: `connect` es la opción 2 y `stop` la opción 8.
+
 ### Menú de terminal
 
 Con una TTY aparece este menú; `Ctrl+C` también sale:
@@ -105,6 +126,11 @@ Descarga `easycontrol-release.apk` de la release (firmado) e instálalo
   token; las siguientes reconectan sin PIN.
 - **Encender PC (WoL)**: envía el *magic packet* a la MAC guardada, si la
   tarjeta y la BIOS/UEFI tienen activado Wake-on-LAN.
+
+Una vez conectado, el servicio en primer plano mantiene el TLS y una notificación
+discreta; al volver a abrir la app sigues en el pad, sin volver a emparejar. Si
+se cae la red, reconecta solo con el token guardado. «Inicio» desconecta y
+detiene el servicio a propósito.
 
 La zona de control tiene tres modos: **Solo pad**, **Solo teclas** (teclas
 grandes, sin pad) y el panel normal. La fila `Solo pad | Solo teclas | Menú`
@@ -147,7 +173,7 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 gpg --import easycontrol-public.asc
 
 # 3) Verifica las firmas detached
-gpg --verify easycontrol_0.2.0_amd64.deb.asc easycontrol_0.2.0_amd64.deb
+gpg --verify easycontrol_0.3.0_amd64.deb.asc easycontrol_0.3.0_amd64.deb
 gpg --verify easycontrol-release.apk.asc easycontrol-release.apk
 ```
 
@@ -241,7 +267,7 @@ antes de iniciarlo de nuevo.
   APK release, verifica `apksigner`, firma todo con GPG, comprueba cada firma
   con `gpg --verify` y publica en el Release: `.deb`, `.apk`, `SHA256SUMS`,
   `SHA256SUMS.txt`, `easycontrol-public.asc` y los `.asc` de cada archivo. La
-  versión se toma del tag (por ejemplo, `v0.2.0` → `0.2.0`).
+  versión se toma del tag (por ejemplo, `v0.3.0` → `0.3.0`).
 
 ## Licencia
 
