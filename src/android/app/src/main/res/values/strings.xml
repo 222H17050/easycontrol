@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">EasyControl</string>
+    <string name="host_hint">IP del PC</string>
+    <string name="pin_hint">PIN de 6 dígitos</string>
+    <string name="connect">Conectar</string>
+    <string name="scan">Escanear QR</string>
+    <string name="wake">Encender PC (WoL)</string>
+    <string name="saved_devices">Dispositivos guardados</string>
+    <string name="no_devices">Ninguno: conéctate una vez para guardar el PC</string>
+    <string name="status_initial">Escribe la IP y el PIN del PC</string>
+    <string name="text_hint">Texto en vivo</string>
+</resources>

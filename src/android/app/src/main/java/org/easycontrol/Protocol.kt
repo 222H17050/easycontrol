@@ -53,6 +53,7 @@ object Protocol {
     }
 
     fun pair(pin: String) = Msg.Pair(pin)
+    fun pairQr(secret: String) = Msg.PairQr(secret)
     fun token(value: String) = Msg.Token(value)
     fun auth(ok: Boolean, message: String = "", tokenValue: String = "", mac: String = "") =
         Msg.Auth(ok, message, tokenValue, mac)
@@ -88,6 +89,10 @@ object Protocol {
 
         data class Pair(val pin: String) : Msg() {
             override fun toJson() = """{"t":"pair","pin":${jsonText(pin)}}"""
+        }
+
+        data class PairQr(val secret: String) : Msg() {
+            override fun toJson() = """{"t":"pair_qr","secret":${jsonText(secret)}}"""
         }
 
         data class Token(val token: String) : Msg() {

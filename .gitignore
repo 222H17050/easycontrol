@@ -1,10 +1,12 @@
 __pycache__/
 *.pyc
+.venv/
 build/
 dist/
-easycontrol.spec
-.venv/
-src/phone/.buildozer/
-src/phone/.buildozer-global/
-src/phone/bin/
-src/phone/protocol.py
+*.spec
+
+# Gradle / Android local
+src/android/.gradle/
+src/android/build/
+src/android/app/build/
+src/android/local.properties

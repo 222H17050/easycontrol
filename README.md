@@ -1,63 +1,184 @@
 # EasyControl
 
-Una app mínima para **controlar tu PC Linux desde el móvil Android** con la
-misma pantalla de touchpad de NectarLink. Nada más: sin notificaciones, sin
-archivos, sin cámara, sin gamepad, sin ver la pantalla del PC.
+Controla un PC Linux **Wayland o X11** desde un móvil Android con la misma
+pantalla de touchpad de NectarLink. Nada más: sin notificaciones, archivos,
+cámara, gamepad ni ver la pantalla del PC. Todo ocurre en tu red local.
 
-## Qué hace la pantalla
+## Qué incluye
 
-- Un dedo: mover el puntero; tap: clic izquierdo; doble tap y arrastrar: drag.
-- Dos dedos: scroll; dos dedos tap: clic derecho; pellizco: zoom.
-- Tres/cuatro dedos: Buscar, Notificaciones, Task View, mostrar escritorio,
-  switcher de apps y cambio de escritorio virtual.
-- Botones Left, Middle, Right y Keyboard.
-- Campo de texto en vivo (backspaces, Enter) y modificadores Ctrl/Alt/Shift/Win
-  para atajos.
-- Teclas Esc, Tab, flechas, Home, End, Del, Copy y Paste.
-- Dictado por voz con el recognizer de Android.
-- Tira de touchpad mientras el teclado está abierto y modo «Solo pad» en horizontal.
+- **Servidor Python sin interfaz gráfica**: corre en la terminal, escucha TLS en
+  el puerto `8765`, muestra un menú interactivo y un QR de emparejamiento.
+- **App Android nativa en Kotlin**: pad táctil, botones de ratón, teclado en
+  vivo, atajos, gestos y Wake-on-LAN. Sin Kivy, sin Python en el móvil.
+- **Protocolo compartido**: `src/common/protocol.py` es la fuente; los mismos
+  vectores se validan en Python y en Kotlin.
 
-## Cómo se conecta
+## Instalación en el PC
 
-1. Abre `easycontrol` en el PC (Linux, X11). Muestra un código de 6 dígitos y su IP.
-2. En el móvil escribe la IP y el código. El teléfono guarda un token y la MAC
-   del PC para no volver a escribirlos y poder usar **Wake** (Wake-on-LAN).
-3. Conexión cifrada con TLS directa en la red local (puerto 8765).
-
-## Desarrollo
+### Forma rápida (instalador)
 
 ```sh
-python3 -m pip install -r requirements.txt
-PYTHONPATH=src:src/phone python3 -m unittest discover -s tests -t . -p 'test_*.py' -v
-PYTHONPATH=src python3 src/pc/main.py          # ventana del PC
-PYTHONPATH=src python3 src/phone/main.py       # UI del móvil en escritorio
+curl -fsSL https://raw.githubusercontent.com/222H17050/easycontrol/main/install.sh | bash
 ```
 
-Para el APK (necesita Docker):
+El instalador detecta `amd64`/`arm64`, descarga el `.deb` de la última release,
+verifica su SHA-256 y lo instala con `pkexec`. Para usar `sudo` en vez de
+`pkexec`:
 
 ```sh
-bash src/phone/build-apk.sh
+EASYCONTROL_INSTALL_SUDO=1 bash install.sh
 ```
 
-Para el `.deb`:
+Sólo verificar sin instalar:
 
 ```sh
-bash src/pc/packaging/build-deb.sh
+bash install.sh --check
 ```
 
-## Descargas de prueba desde GitHub Actions
+### Desde un paquete `.deb`
 
-El workflow **Build para pruebas (APK + DEB)** compila ambos artefactos en cada
-push a `main`, en pull requests y también manualmente con *Run workflow*.
+```sh
+pkexec dpkg -i dist/easycontrol_0.2.0_amd64.deb
+```
 
-Entra en `Actions → Build para pruebas (APK + DEB) →` el run que quieras y
-descarga los artefactos:
+El paquete instala `/usr/bin/easycontrol`, el binario autocontenido en
+`/usr/lib/easycontrol/` y una entrada en el menú de aplicaciones.
 
-- `easycontrol-deb` → `.deb` para instalar en el PC Linux.
-- `easycontrol-apk-debug` → APK debug para instalar en el móvil.
+### Desde el código (desarrollo)
 
-Los artefactos se conservan 14 días. Los tags `v*` además publican una release
-con ambos archivos y `SHA256SUMS.txt`.
+```sh
+cd ~/Development/easycontrol
+PYTHONPATH=src .venv/bin/python src/server/main.py --pin 123456
+```
+
+## Arrancar el servidor
+
+Tras instalar el `.deb`, basta con:
+
+```sh
+easycontrol --pin 123456
+```
+
+Si omites `--pin`, se genera uno aleatorio en cada arranque. Otras opciones:
+
+| Opción | Qué hace |
+| --- | --- |
+| `--pin 123456` | fija el PIN de 6 dígitos |
+| `--input auto\|wayland\|x11\|none` | método de inyección (detecta la sesión) |
+| `--no-input` | emparejar sin mover el ratón ni teclear |
+| `--debug` | imprimir cada evento recibido |
+| `--no-menu` | modo silencioso, sin menú interactivo |
+
+Al arrancar se imprimen la IP, el puerto, el PIN y un **QR** con la IP, el
+puerto, la huella del certificado y un secreto de emparejamiento de un solo
+uso, válido 5 minutos. Debajo del QR están los datos en texto por si la cámara
+no lo lee.
+
+### Menú de terminal
+
+Con una TTY aparece este menú; `Ctrl+C` también sale:
+
+```
+=== EasyControl ===
+  1) Estado      2) Mostrar QR   3) Nuevo QR
+  4) Cambiar PIN 5) Rotar token  6) Eventos ON/OFF
+  7) Desconectar 8) Salir
+```
+
+- **1** muestra PIN, token, huella TLS, IP/puerto, conexión e intentos fallidos.
+- **2/3** reimprimen el QR o generan uno nuevo (invalida el anterior).
+- **4** cambia el PIN en caliente.
+- **5** rota el token: los móviles emparejados tendrán que usar PIN o QR.
+- **6** activa o desactiva el volcado de eventos.
+- **7** desconecta el móvil actual.
+- **8** detiene el servidor y libera el puerto y el dispositivo uinput.
+
+## Instalación en el móvil
+
+Descarga `easycontrol-debug.apk` de la release e instálalo (`adb install -r`,
+o abriendo el APK en el teléfono). La primera pantalla muestra:
+
+- **Dispositivos guardados**: toca una IP para cargarla, o `✕` para borrar ese
+  PC (huella y credenciales incluidas).
+- **Escanear QR**: abre la cámara, lee el QR del PC y conecta sin teclear nada.
+- **Conectar**: con la IP y el PIN de 6 dígitos. La primera vez se guarda un
+  token; las siguientes reconectan sin PIN.
+- **Encender PC (WoL)**: envía el *magic packet* a la MAC guardada, si la
+  tarjeta y la BIOS/UEFI tienen activado Wake-on-LAN.
+
+La zona de control tiene tres modos: **Solo pad**, **Solo teclas** (teclas
+grandes, sin pad) y el panel normal. La fila `Solo pad | Solo teclas | Menú`
+queda siempre abajo. En «Menú» están **Ajustes** (sensibilidad del puntero) e
+**Inicio**. El teclado en vivo se coloca justo sobre el teclado del sistema.
+
+Un dedo mueve y arrastra; dos dedos hacen scroll, zoom y clic derecho; tres y
+cuatro dedos abren Buscar, Notificaciones, Task View, switcher de apps y
+escritorios virtuales, con los nombres y el orden de NectarLink.
+
+## Cómo funciona y seguridad
+
+- El protocolo es **un objeto JSON por línea sobre TLS**, puerto `8765`. Los
+  mismos vectores se comprueban en `tests/test_protocol.py` y en `ProtocolTest.kt`.
+- El emparejamiento puede hacerse con **PIN**, con el **QR autorizado por el
+  servidor** o, después, con un **token aleatorio de 64 hexadecimales**.
+- El QR no basta con conocer la IP: lleva un secreto de un solo uso que caduca
+  a los 5 minutos y la huella del certificado, que el móvil compara con el
+  certificado TLS real antes de aceptar.
+- TLS es *trust on first use*: el móvil guarda la huella SHA-256 del certificado
+  por IP (`certfp:<host>`) y rechaza cambios. Mientras no conozca esa huella,
+  no envía el token.
+- El servidor compara PIN y token con `hmac.compare_digest` y bloquea un minuto
+  tras 5 intentos fallidos, aunque vengan de conexiones distintas.
+- En el móvil el token se guarda cifrado con **AES-256-GCM** y una clave no
+  exportable de AndroidKeyStore (`token_enc`); en `SharedPreferences` no queda
+  token en texto plano.
+
+## Wayland y permisos
+
+En Wayland se usa `input_wayland.py`: crea un teclado/ratón virtual con
+`evdev.UInput`, así que el compositor lo ve como hardware y funciona en **todo
+el escritorio**, no sólo en XWayland. Necesita `/dev/uinput`.
+
+El lanzador del `.deb` detecta la sesión Wayland y, si tu usuario no está en el
+grupo `input`, vuelve a ejecutar el servidor con **`pkexec`** (ventana gráfica
+de autorización) conservando tu `HOME`, `USER` y variables Wayland, para que el
+certificado y el token sigan guardados en tu configuración y no en `/root`.
+Si prefieres `sudo`:
+
+```sh
+EASYCONTROL_ROOT_HELPER=sudo easycontrol --pin 123456
+```
+
+También puedes evitar la elevación añadiendo tu usuario al grupo `input`, o
+instalar el paquete y ejecutar el binario como root. En X11 se usa XTest como
+fallback (`libxtst6`).
+
+El texto ASCII se teclea con uinput; los caracteres fuera del teclado se pegan
+con `wl-copy` + Ctrl+V, así que `wl-clipboard` es recomendable en Wayland.
+
+## Compilación y pruebas
+
+```sh
+bash scripts/test.sh          # unittest + pruebas JVM de Kotlin
+bash scripts/build-server.sh  # dist/easycontrol (PyInstaller onefile)
+bash scripts/build-deb.sh     # dist/easycontrol_<versión>_<arch>.deb
+bash scripts/build-apk.sh     # dist/easycontrol-debug.apk
+```
+
+Requisitos: Python 3 con `cryptography`, `evdev`, `python-xlib`, `segno` (el QR
+en terminal) y `pyinstaller`; JDK 17 y Android SDK (`ANDROID_HOME` o
+`~/Android/Sdk`). El wrapper de Gradle está incluido: no hacen falta Docker ni
+Gradle instalados globalmente.
+
+`tests/test_server.py` levanta TLS real en el puerto `8765`: detén el servidor
+antes de correr los tests.
+
+## CI y releases
+
+- `ci.yml`: tests en push a `main`, PRs y ejecución manual.
+- `build.yml`: artefactos `.deb` y APK en push/PR/manual.
+- `release.yml`: al hacer un tag `v*`, publica `.deb`, APK y `SHA256SUMS.txt`.
+  La versión del `.deb` se toma del tag (por ejemplo, `v0.2.0` → `0.2.0`).
 
 ## Licencia
 

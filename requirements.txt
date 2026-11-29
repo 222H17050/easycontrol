@@ -1,6 +1,8 @@
-# Servidor Python (Linux X11), sin GUI
+# Servidor Python (Linux): Wayland nativo vía uinput, con fallback X11
+evdev>=1.9
 python-xlib>=0.33
 cryptography>=42
+segno>=1.5
 
 # Solo para compilar el binario local
 pyinstaller>=6.0

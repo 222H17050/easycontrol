@@ -118,8 +118,14 @@ class InputInjector:
                 self.gesture(message["gesture"])
 
     def move(self, dx: float, dy: float) -> None:
-        x, y = int(round(dx)), int(round(dy))
-        if x or y:
+        # XTest MotionNotify usa coordenadas ABSOLUTAS; el protocolo envía
+        # desplazamientos. Sin esto el cursor saltaba al origen en cada evento.
+        pointer = self.display.screen().root.query_pointer()._data
+        current_x, current_y = pointer["root_x"], pointer["root_y"]
+        screen = self.display.screen()
+        x = max(0, min(screen.width_in_pixels - 1, current_x + int(round(dx))))
+        y = max(0, min(screen.height_in_pixels - 1, current_y + int(round(dy))))
+        if x != current_x or y != current_y:
             xtest.fake_input(self.display, X.MotionNotify, x=x, y=y)
             self.display.sync()
 

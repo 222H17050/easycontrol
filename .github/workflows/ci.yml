@@ -13,7 +13,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install test dependencies
-        run: python3 -m pip install cryptography
-      - name: Protocol and gesture tests
-        run: PYTHONPATH=src:src/phone python3 -m unittest discover -s tests -t . -p 'test_*.py' -v
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Dependencias Python
+        run: python3 -m pip install cryptography python-xlib evdev
+      - name: Pruebas de protocolo, servidor y gestos Kotlin
+        run: bash scripts/test.sh

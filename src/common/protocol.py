@@ -94,6 +94,11 @@ def pair(pin: str) -> dict[str, Any]:
     return {"t": "pair", "pin": str(pin)}
 
 
+def pair_qr(secret: str) -> dict[str, Any]:
+    """Emparejamiento autorizado por el servidor mediante QR de un solo uso."""
+    return {"t": "pair_qr", "secret": str(secret)}
+
+
 def token(value: str) -> dict[str, Any]:
     return {"t": "token", "token": str(value)}
 

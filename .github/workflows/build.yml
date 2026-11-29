@@ -15,30 +15,23 @@ concurrency:
 
 jobs:
   deb:
-    name: PC Linux (.deb)
+    name: Servidor Python (.deb)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-
       - name: Dependencias de compilación
-        run: |
-          python3 -m pip install --upgrade pip
-          python3 -m pip install PySide6-Essentials python-xlib cryptography pyinstaller
-
+        run: python3 -m pip install python-xlib cryptography segno pyinstaller evdev
       - name: Compilar .deb
         env:
-          VERSION: 0.1.0+${{ github.run_number }}
-        run: bash src/pc/packaging/build-deb.sh
-
+          VERSION: 0.2.0+${{ github.run_number }}
+        run: bash scripts/build-deb.sh
       - name: Comprobación rápida del paquete
         run: |
           dpkg-deb --info dist/*.deb
           dpkg-deb --contents dist/*.deb | head -20
-
       - uses: actions/upload-artifact@v4
         with:
           name: easycontrol-deb
@@ -47,27 +40,19 @@ jobs:
           retention-days: 14
 
   apk:
-    name: Android (APK debug)
+    name: Android (APK debug, Kotlin)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Preparar caché de buildozer
-        uses: actions/cache@v4
+      - uses: actions/setup-java@v4
         with:
-          path: src/phone/.buildozer-global
-          key: buildozer-global-${{ runner.os }}-${{ hashFiles('src/phone/buildozer.spec') }}
-          restore-keys: buildozer-global-${{ runner.os }}-
-
-      - name: Permisos para el usuario de buildozer en el contenedor
-        run: sudo chmod -R a+rwX src/phone
-
-      - name: Compilar APK debug con buildozer
-        run: bash src/phone/build-apk.sh
-
+          distribution: temurin
+          java-version: "17"
+      - name: Compilar APK debug con Gradle
+        run: bash scripts/build-apk.sh
       - uses: actions/upload-artifact@v4
         with:
           name: easycontrol-apk-debug
-          path: src/phone/bin/*.apk
+          path: dist/easycontrol-debug.apk
           if-no-files-found: error
           retention-days: 14

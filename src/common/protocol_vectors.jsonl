@@ -5,6 +5,7 @@
 {"t":"key","key":"c","mods":["ctrl"]}
 {"t":"gesture","gesture":"zoom_in"}
 {"t":"pair","pin":"123456"}
+{"t":"pair_qr","secret":"abc123"}
 {"t":"token","token":"abc123"}
 {"t":"auth","ok":true,"message":"OK","token":"abc123","mac":"aa:bb:cc:dd:ee:ff"}
 {"t":"status","message":"Teléfono conectado"}

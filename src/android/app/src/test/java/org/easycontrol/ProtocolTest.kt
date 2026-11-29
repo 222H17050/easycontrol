@@ -7,7 +7,7 @@ import java.io.File
 /** Los mismos vectores que valida tests/test_protocol.py en Python. */
 class ProtocolTest {
     private val vectors: List<String>
-        get() = File(System.getProperty("protocol.vectors"))
+        get() = File(System.getProperty("protocol.vectors") ?: error("falta protocol.vectors"))
             .readLines()
             .filter { it.isNotBlank() }
 
@@ -21,6 +21,7 @@ class ProtocolTest {
             Protocol.key("c", listOf("ctrl")).toJson(),
             Protocol.gesture("zoom_in").toJson(),
             Protocol.pair("123456").toJson(),
+            Protocol.pairQr("abc123").toJson(),
             Protocol.token("abc123").toJson(),
             Protocol.auth(true, "OK", "abc123", "aa:bb:cc:dd:ee:ff").toJson(),
             Protocol.status("Teléfono conectado").toJson(),

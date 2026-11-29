@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import datetime as _dt
+import hashlib
 import ipaddress
 import secrets
 import socket
@@ -55,6 +56,14 @@ def ensure_certificate() -> None:
         )
     )
     CERT_PATH.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+
+
+def certificate_fingerprint() -> str:
+    """SHA-256 del certificado tal como la calcula el móvil (DER, no PEM)."""
+    ensure_certificate()
+    certificate = x509.load_pem_x509_certificate(CERT_PATH.read_bytes())
+    der = certificate.public_bytes(serialization.Encoding.DER)
+    return hashlib.sha256(der).hexdigest()
 
 
 def new_pin() -> str:

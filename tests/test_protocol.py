@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: MIT
+"""Protocolo compartido: round-trip y vectores usados también por Kotlin."""
+
 import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
 
 from common import protocol
 
@@ -35,6 +38,13 @@ class ProtocolTests(unittest.TestCase):
         ):
             with self.assertRaises(ValueError):
                 call()
+
+    def test_shared_vectors_are_canonical(self):
+        lines = (ROOT / "src" / "common" / "protocol_vectors.jsonl").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(lines), 11)
+        for line in lines:
+            message = protocol.decode(line)
+            self.assertEqual(protocol.encode(message).decode("utf-8").rstrip("\n"), line)
 
 
 if __name__ == "__main__":
